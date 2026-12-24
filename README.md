@@ -3,63 +3,105 @@
 [![ci](https://github.com/modelpath-dev/Distill/actions/workflows/ci.yml/badge.svg)](https://github.com/modelpath-dev/Distill/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/modelpath-dev/Distill)](https://github.com/modelpath-dev/Distill/releases)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![good first issues](https://img.shields.io/github/issues/modelpath-dev/Distill/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/modelpath-dev/Distill/labels/good%20first%20issue)
 
-Watch the work a big model does for you, train a small local model to copy it on
-tasks you repeat, and switch over once it's good enough.
+**Train a small local model on the tasks you keep sending to Claude Code and
+Codex, and switch over once it passes the test.**
 
-Everything runs on your machine: captures, training and the model.
+A lot of what goes to a big model every day is the same small task again: a
+commit message, a docstring, a lint fix. distill saves those requests and replies
+on your machine, trains a 4B model to copy them, and tests it on examples it has
+never seen. Once a task passes, you run it locally instead, from a git hook or
+with `distill run`. That costs nothing, works offline and keeps your code on your
+laptop.
 
-A lot of what goes to Claude or GPT every day is the same small job again:
-a commit message, a docstring, a lint fix. A 4B model can learn those from your
-own history. Once it can, the answer costs nothing, works offline, and never
-leaves the laptop. distill does the watching, training and
-testing for you, and only hands a task over when the tests say it's ready.
-
-## Try capture without a model
-
-Want to inspect what gets saved before setting up training? This local demo
-sends a synthetic response through the real proxy, scrubs a made-up token,
-and groups the capture as a commit-message task.
-
-```bash
-git clone https://github.com/modelpath-dev/Distill
-cd Distill
-python3 -m venv .venv   # Python 3.12+
-.venv/bin/python -m pip install .
-.venv/bin/python examples/capture_demo.py
+```mermaid
+flowchart LR
+    you["Claude Code<br/>or Codex"] --> proxy["distill"]
+    proxy -->|passed through unchanged| big["Claude<br/>or GPT"]
+    proxy -->|copy, secrets removed| db[("your disk")]
+    db --> train["train a<br/>small model"] --> test{"good<br/>enough?"}
+    test -->|yes| local["run it<br/>locally"]
+    test -->|not yet| db
 ```
 
-```text
-Teacher reply: fix: handle empty input
-Reply passed through unchanged: yes
-Captured examples: 1
-Stored prompt: Write a commit message for: handle empty input. Token: <SECRET_1>
-Task: commit-message (collecting)
-```
+It runs on Apple Silicon Macs and on Linux with an NVIDIA GPU.
 
-The [demo](examples/capture_demo.py) runs on Mac or Linux without a GPU, API
-key, model download, or configuration changes. Installation downloads Python
-dependencies; the demo itself runs offline. It uses a temporary database and
-removes it on exit. The teacher reply is synthetic: this demonstrates capture
-and grouping, not trained-model quality or readiness.
+## Results
 
-## Quick start (Apple Silicon Mac)
+I trained it on [Vue's](https://github.com/vuejs/core) commit history and tested it
+on 43 commits it had never seen. Training and testing took 20 minutes on a MacBook
+Air (M5, 24 GB).
+
+| | Untrained | Untrained, told the format | Trained |
+| --- | --- | --- | --- |
+| Starts with a type, like Vue's own (`chore:`, `fix(ssr):`) | 1 of 43 | 43 of 43 | 43 of 43 |
+| One line of at most 72 characters | 4 of 43 | 43 of 43 | 43 of 43 |
+| Match with the real message | 51% | 49% | 55% |
+
+| Real message | Untrained | Trained |
+| --- | --- | --- |
+| fix(reactivity): fix nested batch edge case | \*\*Fix: Handle nested batch execution edge case in watch effect batching\*\* This commit addresses a … | fix(reactivity): handle nested batch edge case |
+| fix(server-renderer): reject CR in attribute names | Fix: Add support for detecting carriage return (`\r`) in attribute names to prevent SSR injection … | fix(ssr): avoid rendering attributes with carriage return |
+| fix(ci): use `with` instead of `assert` syntax | Fix JSON import to use `with` instead of `assert` for better compatibility with module resolution. | chore: fix size report |
+
+Training taught it Vue's style without anyone writing the rules down. When you can
+put the rules in the prompt, the untrained model follows them just as well. This test
+doesn't show that it understands changes any better: with 43 commits the match scores
+are too close to call, and the last row is a miss. Read the message before you commit.
+
+Here are [all 43 answers](docs/vue-commits.md), and you can
+[try it on your own repo](#train-on-your-git-history).
+
+## Quick start
 
 ```bash
 brew install modelpath-dev/tap/distill
-distill init
-distill start
+distill init                            # pick a small model and download it
+distill start                           # save requests from Claude Code and Codex as you work
+distill status                          # see which tasks have enough examples
+distill train commit-message            # train on one task, then test it
+distill approve commit-message --hook   # let it write commit messages in this repo
 ```
 
-Always install with the full name `modelpath-dev/tap/distill`: Homebrew only
-trusts a third-party tap's formula when you name it, and forgets that on
-uninstall.
+Without Homebrew, use uv and Python 3.12 or newer:
 
-Without Homebrew (Python 3.12+):
-`uv tool install 'distill[mlx] @ git+https://github.com/modelpath-dev/Distill'`.
+```bash
+uv tool install 'distill[mlx] @ git+https://github.com/modelpath-dev/Distill'    # Apple Silicon
+uv tool install 'distill[cuda] @ git+https://github.com/modelpath-dev/Distill'   # Linux with an NVIDIA GPU
+```
 
-On Linux with an NVIDIA GPU, install the `cuda` extra instead:
-`uv tool install 'distill[cuda] @ git+https://github.com/modelpath-dev/Distill'`.
+Always give Homebrew the full name, `modelpath-dev/tap/distill`. It only trusts a
+third-party tap's formula when you name it, and forgets that on uninstall.
+
+Some providers' terms limit training other models on their output, so check yours
+before you hand a task over.
+
+## Train on your git history
+
+Captures take a while to build up, but every commit you've made is already an
+example: a diff and the message you wrote for it. This trains a commit message
+model on them today:
+
+```bash
+git clone https://github.com/modelpath-dev/Distill && cd Distill
+uv venv -p 3.12 && source .venv/bin/activate
+uv pip install '.[mlx]'                   # '.[cuda]' on Linux with an NVIDIA GPU
+export DISTILL_HOME=~/.distill-commits    # keeps this apart from your captures
+distill init --yes
+python examples/commit_history.py path/to/your/repo
+distill train commit-message
+distill eval commit-message
+```
+
+[The script](examples/commit_history.py) saves your latest 240 commits, with
+secrets replaced as usual. It leaves out merges, bots, subjects over 50 characters
+and diffs over 6,000 characters. You need about 200 commits that fit, because a
+task can only pass with at least 30 held out for testing.
+
+## How it works
+
+### Capture
 
 `distill init` checks your machine, lets you pick a small model and precision,
 downloads it from Hugging Face and writes `~/.distill/config.yaml`.
@@ -86,6 +128,8 @@ when it's logged in with an API key.
 
 `distill stop` stops the proxy and undoes both config changes.
 
+### Task types
+
 ```bash
 distill status
 ```
@@ -98,6 +142,8 @@ A small local embedding model groups the remaining tasks as `cluster-N` until yo
 (including server-side tools like web search) and follow-up turns are grouped as
 `other` and never trained on. Answers that were cut off (token limit, a dropped
 stream, a refusal) are skipped too.
+
+### Training
 
 ```bash
 distill train commit-message
@@ -119,6 +165,8 @@ By default scheduled training only runs when the Mac is idle and plugged in.
 On an M-series Mac, training Qwen3 4B (4-bit) on ~120 examples takes about
 5 minutes and peaks under 5 GB of memory.
 
+### Testing
+
 After each training run the trained model is tested on the held-out examples:
 
 ```bash
@@ -135,11 +183,10 @@ it still includes model names.
 
 - **match**: how close the trained model's answers are to the cloud model's, by
   embedding similarity (local, free). The untrained base model is scored the same
-  way and the trained one has to beat it. The match lead is reported in percentage
-  points with a 95% bootstrap interval from the paired held-out examples. A range
-  spanning zero suggests the observed improvement could be luck. The interval is
-  informational only and does not change readiness; older evaluations and those
-  with fewer than two held-out examples have no interval.
+  way and the trained one has to score higher. With few examples a small lead can
+  still be luck, so `distill eval` also shows a 95% range for it. If the range
+  includes zero, the improvement may not be real. The range doesn't change the
+  ready rule, and older tests show none.
 - **format**: task checks include the length of a commit message's subject,
   whether a PR description opens with text rather than a heading or code fence,
   and whether a function or class has a docstring (Python) or a JSDoc comment
@@ -160,28 +207,6 @@ Code tasks also need the trained model's code to parse on at least
 1 − `ready.runs_ok_delta` (95%) of those examples. You get one notification (macOS or
 Slack, see `notify`) the first time a task gets there; if it can't be sent, the
 next passing test tries again.
-
-## Train on your git history
-
-Captures take a while to build up, but every commit you've made is already an
-example: a diff and the message you wrote for it. This trains a commit message
-model on them today:
-
-```bash
-git clone https://github.com/modelpath-dev/Distill && cd Distill
-uv venv -p 3.12 && source .venv/bin/activate
-uv pip install '.[mlx]'                   # '.[cuda]' on Linux with an NVIDIA GPU
-export DISTILL_HOME=~/.distill-commits    # keeps this apart from your captures
-distill init --yes
-python examples/commit_history.py path/to/your/repo
-distill train commit-message
-distill eval commit-message
-```
-
-[The script](examples/commit_history.py) saves your latest 240 commits, with
-secrets replaced as usual. It leaves out merges, bots, subjects over 50 characters
-and diffs over 6,000 characters. You need about 200 commits that fit, because a
-task can only pass with at least 30 held out for testing.
 
 ## Hand a task to the local model
 
@@ -278,12 +303,44 @@ Downloaded base models stay in the Hugging Face cache (`~/.cache/huggingface`).
 A commit hook left behind by `approve --hook` does nothing once distill is gone;
 delete `.git/hooks/prepare-commit-msg` in that repo to remove it.
 
+## Try capture without a model
+
+Want to inspect what gets saved before setting up training? This local demo
+sends a synthetic response through the real proxy, scrubs a made-up token,
+and groups the capture as a commit-message task.
+
+```bash
+git clone https://github.com/modelpath-dev/Distill
+cd Distill
+python3 -m venv .venv   # Python 3.12+
+.venv/bin/python -m pip install .
+.venv/bin/python examples/capture_demo.py
+```
+
+```text
+Teacher reply: fix: handle empty input
+Reply passed through unchanged: yes
+Captured examples: 1
+Stored prompt: Write a commit message for: handle empty input. Token: <SECRET_1>
+Task: commit-message (collecting)
+```
+
+The [demo](examples/capture_demo.py) runs on Mac or Linux without a GPU, API
+key, model download, or configuration changes. Installation downloads Python
+dependencies; the demo itself runs offline. It uses a temporary database and
+removes it on exit. The teacher reply is synthetic: this demonstrates capture
+and grouping, not trained-model quality or readiness.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [good first issues](https://github.com/modelpath-dev/Distill/labels/good%20first%20issue).
 Ideas for task types and models are welcome in
 [Discussions](https://github.com/modelpath-dev/Distill/discussions).
+
+From the same author: [ShieldPrompt](https://github.com/modelpath-dev/ShieldPrompt)
+masks personal data in a prompt before a model sees it, and puts it back in the
+reply.
 
 ## License
 
