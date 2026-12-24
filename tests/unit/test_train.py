@@ -263,7 +263,7 @@ def test_auto_keeps_going_after_a_failed_task(env, monkeypatch):
 def test_due(env, monkeypatch, schedule, last_age, ac, idle, ok):
     db, cfg = env
     cfg.train_schedule = schedule
-    cap(db, "x")
+    cap(db, "Write a commit message for x")
     tasks.group(db, 0.1)
     db.execute(
         "insert into runs (task_id, base_model, precision, adapter_path, started_at, finished_at, n_train)"

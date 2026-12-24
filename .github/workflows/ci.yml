@@ -21,6 +21,8 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
+        env:
+          HF_HUB_OFFLINE: 1 # these tests shouldn't download a model
       - name: install check
         run: |
           uv venv -p ${{ matrix.py }} /tmp/v
