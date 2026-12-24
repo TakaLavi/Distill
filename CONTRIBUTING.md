@@ -12,6 +12,7 @@ the issue if a step is unclear; a small reproduction or a docs fix is useful too
 ## Setup
 
 The regular tests use fake models; you don't need a GPU or a provider API key.
+They run on macOS and Linux; on Windows, use WSL.
 Fork the repository on GitHub, then replace `YOUR_USERNAME` below with your
 account name:
 
