@@ -10,8 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
-        py: ["3.12", "3.14"]
+        include:
+          - { os: ubuntu-latest, py: "3.12" }
+          - { os: ubuntu-latest, py: "3.14" }
+          - { os: macos-latest, py: "3.14" } # just one, GitHub is often short of Mac runners
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -28,12 +30,8 @@ jobs:
           uv venv -p ${{ matrix.py }} /tmp/v
           uv pip install --python /tmp/v/bin/python .
           DISTILL_HOME=/tmp/dh /tmp/v/bin/distill model list
-
-  e2e:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: uv venv -p 3.12
-      - run: uv pip install -e '.[dev,mlx]'
-      - run: uv run pytest -q tests/e2e
+      - name: train a real model
+        if: runner.os == 'macOS'
+        run: |
+          uv pip install -e '.[dev,mlx]'
+          uv run pytest -q tests/e2e
