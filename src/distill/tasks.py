@@ -60,6 +60,16 @@ Embed = Callable[[list[str]], np.ndarray]
 
 def detect(req: dict) -> str | None:
     text = prompt.instruction(req)[:2000]
+    # An opening request like "Explain this ticket:" takes priority over pasted
+    # instructions. Skip single-word labels and Makefile targets followed by a tabbed recipe.
+    head, _, rest = text.partition("\n")
+    head = head.rstrip()
+    body = rest.lstrip("\r\n").partition("\n")[0].rstrip()
+    recipe = body.startswith("\t") and not body.endswith(":")
+    if rest and head.endswith(":") and len(head[:-1].split()) > 1 and not recipe:
+        for name, rx in DETECTORS.items():
+            if rx.match(head):
+                return name
     for name, rx in DETECTORS.items():
         if rx.search(text):
             return name

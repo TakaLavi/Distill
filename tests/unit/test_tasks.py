@@ -99,6 +99,27 @@ def test_detectors(text, want):
 @pytest.mark.parametrize(
     ("text", "want"),
     [
+        ("Explain this ticket:\n\nAdd tests for the retry path", "explain"),
+        ("Summarize this patch:  \r\nWrite a commit message for foo", "explain"),
+        ("Add tests for this helper:\nWrite a docstring for foo", "unit-test"),
+        ("Draft release notes:\nWrite a changelog entry for v2", "release-notes"),
+        ("Ticket:\nWrite a commit message for foo", "commit-message"),
+        ("diff --git a b\n+one\n\nExplain this diff", "explain"),
+        ("EXPLAIN ANALYZE\nSELECT 1;\nWrite a commit message for this SQL", "commit-message"),
+        ("explain:\n\tpsql -f plan.sql\nWrite a commit message for this Makefile", "commit-message"),
+        ("explain :\n\tpsql -f plan.sql\nWrite a commit message for this Makefile", "commit-message"),
+        ("explain plan:\n\tpsql -f plan.sql\nWrite a commit message for this Makefile", "commit-message"),
+        ("explain plan:\n\n\tpsql -f plan.sql\nWrite a commit message for this Makefile", "commit-message"),
+        ("Explain this ticket:\n\tAcceptance criteria:\nAdd tests for the retry path", "explain"),
+    ],
+)
+def test_instruction_with_pasted_text(text, want):
+    assert tasks.detect(anth(text)) == want
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
         ("Write a git commit message for this diff", "commit-message"),
         ("Write a one line commit message", "commit-message"),
         ("Summarize this diff as a commit message", "commit-message"),
