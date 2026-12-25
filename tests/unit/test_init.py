@@ -83,6 +83,14 @@ def test_model_set(env):
     assert config.load().model == "qwen2.5-coder-3b"
 
 
+def test_model_list_shows_keys_before_setup(env):
+    r = run(app, ["model", "list"])
+    assert r.exit_code == 0, r.output
+    assert not config.path().exists()
+    for m in models.CATALOG:
+        assert m.key in r.output
+
+
 def test_fits():
     small, big = models.get("qwen2.5-coder-1.5b"), models.get("qwen2.5-coder-7b")
     assert models.fits(small, "4bit", 8)

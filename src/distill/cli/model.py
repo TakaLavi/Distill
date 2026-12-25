@@ -11,14 +11,29 @@ out = Console()
 Prec = Literal["4bit", "8bit"] | None
 
 
-def table(mem_gb: float, prec: str) -> Table:
+def table(mem_gb: float, prec: str, show_key: bool = False) -> Table:
     t = Table(box=None)
-    for col in ("", "Model", f"Size ({prec})", "Fits?", "Good for"):
+    cols = ["Model", f"Size ({prec})", "Fits?", "Good for"]
+    if show_key:
+        cols.insert(1, "Key")
+    else:
+        cols.insert(0, "")
+    for col in cols:
         t.add_column(col)
     for i, m in enumerate(models.CATALOG, 1):
         ok = "yes" if models.fits(m, prec, mem_gb) else "no"
-        t.add_row(f"{i})", m.name, f"~{m.sizes[prec]} GB", ok, m.note)
-    t.add_row(f"{len(models.CATALOG) + 1})", "Custom", "", "", "any Hugging Face model")
+        row = [m.name, f"~{m.sizes[prec]} GB", ok, m.note]
+        if show_key:
+            row.insert(1, m.key)
+        else:
+            row.insert(0, f"{i})")
+        t.add_row(*row)
+    custom = ["Custom", "", "", "any Hugging Face model"]
+    if show_key:
+        custom.insert(1, "")
+    else:
+        custom.insert(0, f"{len(models.CATALOG) + 1})")
+    t.add_row(*custom)
     return t
 
 
@@ -31,7 +46,7 @@ def ls(precision: Prec = typer.Option(None, help="Default: from config")) -> Non
             prec = config.load().precision
         except config.MissingConfigError:
             prec = "4bit"
-    out.print(table(hw.detect().mem_gb, prec))
+    out.print(table(hw.detect().mem_gb, prec, show_key=True))
 
 
 @app.command("set")
