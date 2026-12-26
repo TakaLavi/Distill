@@ -385,6 +385,36 @@ def test_status_cli(tmp_path, monkeypatch):
     assert "stays on claude-opus-5-5" in lines["other"]
 
 
+@pytest.mark.parametrize(
+    ("captures", "days", "line"),
+    [
+        (1, 1, "Captured: 1 task over 1 day"),
+        (2, 1, "Captured: 2 tasks over 1 day"),
+        (1, 2, "Captured: 1 task over 2 days"),
+        (2, 2, "Captured: 2 tasks over 2 days"),
+    ],
+)
+def test_status_singular_and_plural_counts(tmp_path, monkeypatch, captures, days, line):
+    from types import SimpleNamespace
+
+    from distill.cli import tasks as tasks_cli
+
+    now = 1_750_000_000.0
+    monkeypatch.setenv("DISTILL_HOME", str(tmp_path))
+    monkeypatch.setattr(tasks, "embed", fake_embed)
+    monkeypatch.setattr(tasks_cli, "time", SimpleNamespace(time=lambda: now))
+    config.save(config.Config(model="test-model", precision="8bit"))
+    db = store.connect()
+    for _ in range(captures):
+        add(db, anth("Write a commit message"))
+    db.execute("update captures set ts = ?", (now - days * 86400,))
+    db.commit()
+    db.close()
+    r = CliRunner().invoke(app, ["status"])
+    assert r.exit_code == 0, r.output
+    assert r.output.splitlines()[0] == f"{line} · model: test-model (8bit)"
+
+
 def test_status_shows_tokens_per_task(tmp_path, monkeypatch):
     monkeypatch.setenv("DISTILL_HOME", str(tmp_path))
     monkeypatch.setattr(tasks, "embed", fake_embed)

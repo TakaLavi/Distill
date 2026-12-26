@@ -94,7 +94,11 @@ def status(
             out.print("No captures yet. Run `distill start` and use Claude Code or Codex as usual.")
             return
         days = max(1, round((time.time() - first) / 86400))
-        out.print(f"Captured: {total:,} tasks over {days} days · model: {cfg.model} ({cfg.precision})\n")
+        task_word = "task" if total == 1 else "tasks"
+        day_word = "day" if days == 1 else "days"
+        out.print(
+            f"Captured: {total:,} {task_word} over {days} {day_word} · model: {cfg.model} ({cfg.precision})\n"
+        )
 
         t = Table(box=None)
         for col in ("Task type", "Examples", "Tokens (in / out)", "Match", "Status"):
